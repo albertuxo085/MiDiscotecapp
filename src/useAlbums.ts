@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Album } from './types';
 
-const STORAGE_KEY = 'midiscoteca_albums';
+const STORAGE_KEY = 'midiscotecapp_albums';
 
 const defaultAlbums: Album[] = [
   {
@@ -136,7 +136,7 @@ export function useAlbums() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `midiscoteca_backup_${new Date().toISOString().split('T')[0]}.json`;
+    a.download = `midiscotecapp_backup_${new Date().toISOString().split('T')[0]}.json`;
     a.click();
     URL.revokeObjectURL(url);
   };

@@ -72,7 +72,7 @@ function getRandomColor() {
 // Theme hook
 function useTheme() {
   const [isDark, setIsDark] = useState(() => {
-    const stored = localStorage.getItem('midiscoteca_theme');
+    const stored = localStorage.getItem('midiscotecapp_theme');
     if (stored) return stored === 'dark';
     return window.matchMedia('(prefers-color-scheme: dark)').matches;
   });
@@ -80,7 +80,7 @@ function useTheme() {
   const toggleTheme = () => {
     setIsDark((prev) => {
       const next = !prev;
-      localStorage.setItem('midiscoteca_theme', next ? 'dark' : 'light');
+      localStorage.setItem('midiscotecapp_theme', next ? 'dark' : 'light');
       return next;
     });
   };
@@ -743,7 +743,7 @@ export default function App() {
                 </div>
                 <div>
                   <h1 className="text-xl font-bold text-gray-900 dark:text-white">
-                    MiDiscoteca
+                    MiDiscotecapp
                   </h1>
                   <p className="text-xs text-gray-500 dark:text-gray-400">
                     Tu colección de música física
@@ -1008,7 +1008,7 @@ export default function App() {
         <footer className="border-t border-gray-200 dark:border-gray-700 mt-12">
           <div className="max-w-7xl mx-auto px-4 py-6 text-center">
             <p className="text-sm text-gray-500 dark:text-gray-400">
-              🎵 MiDiscoteca — Tu colección de música física en un solo lugar
+              🎵 MiDiscotecapp — Tu colección de música física en un solo lugar
             </p>
             <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">
               Vinilos · CDs · Cassettes
