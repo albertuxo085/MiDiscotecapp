@@ -1,0 +1,4 @@
+@import "tailwindcss";
+
+/* El modo oscuro lo controla el botón (clase .dark), no solo el sistema */
+@custom-variant dark (&:where(.dark, .dark *));
