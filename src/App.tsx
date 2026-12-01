@@ -10,9 +10,9 @@ import {
   Edit3,
   X,
   Music2,
-  Headphones,
-  Play,
-  ListMusic,
+  Library,
+  Heart,
+  ArrowRightLeft,
   ChevronDown,
   SortAsc,
   SortDesc,
@@ -23,40 +23,51 @@ import {
   Moon,
   Sun,
 } from 'lucide-react';
-import { Album, Format, Status, SortBy, SortOrder, ViewMode } from './types';
+import { Album, Format, Status, SortBy, SortOrder, ViewMode, FORMATS, STATUSES } from './types';
 import { useAlbums } from './useAlbums';
 
 const formatLabels: Record<Format, string> = {
   vinyl: 'Vinilo',
   cd: 'CD',
   cassette: 'Cassette',
+  mp3: 'MP3',
+};
+
+const formatPlurals: Record<Format, string> = {
+  vinyl: 'Vinilos',
+  cd: 'CDs',
+  cassette: 'Cassettes',
+  mp3: 'MP3',
 };
 
 const formatIcons: Record<Format, string> = {
   vinyl: '💿',
   cd: '💽',
   cassette: '📼',
+  mp3: '🎧',
 };
 
 const statusLabels: Record<Status, string> = {
-  listening: 'Escuchando',
-  listened: 'Escuchado',
-  wantToListen: 'Quiero escuchar',
+  owned: 'En mi colección',
+  wishlist: 'Lo quiero',
+  lent: 'Prestado',
 };
 
 const statusColors: Record<Status, string> = {
-  listening: 'bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300',
-  listened: 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300',
-  wantToListen: 'bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300',
+  owned: 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300',
+  wishlist: 'bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300',
+  lent: 'bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300',
 };
 
 const statusIcons: Record<Status, React.ReactNode> = {
-  listening: <Play size={12} />,
-  listened: <Headphones size={12} />,
-  wantToListen: <ListMusic size={12} />,
+  owned: <Library size={12} />,
+  wishlist: <Heart size={12} />,
+  lent: <ArrowRightLeft size={12} />,
 };
 
 const conditions = ['Como nuevo', 'Excelente', 'Muy bueno', 'Bueno', 'Aceptable', 'Regular'];
+const qualities = ['128 kbps', '192 kbps', '256 kbps', '320 kbps', 'VBR', 'Sin pérdida (FLAC/ALAC)'];
+const maxYear = new Date().getFullYear() + 1;
 
 const coverColors = [
   '#E74C3C', '#3498DB', '#2ECC71', '#F39C12', '#9B59B6',
@@ -81,6 +92,10 @@ function useTheme() {
     setIsDark((prev) => {
       const next = !prev;
       localStorage.setItem('midiscotecapp_theme', next ? 'dark' : 'light');
+      const root = document.documentElement;
+      root.classList.toggle('dark', next);
+      root.classList.toggle('light', !next);
+      root.setAttribute('data-theme', next ? 'dark' : 'light');
       return next;
     });
   };
@@ -129,7 +144,7 @@ function AlbumCard({
         </div>
 
         {/* Actions overlay */}
-        <div className="absolute inset-0 bg-black/0 group-hover:bg-black/40 transition-all duration-300 flex items-center justify-center gap-3 opacity-0 group-hover:opacity-100">
+        <div className="absolute inset-0 bg-black/0 group-hover:bg-black/40 transition-all duration-300 flex items-center justify-center gap-3 opacity-0 group-hover:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100 pointer-coarse:bg-transparent pointer-coarse:items-end pointer-coarse:justify-end pointer-coarse:p-3">
           <button
             onClick={() => onEdit(album)}
             className="p-2 bg-white/90 rounded-full hover:bg-white transition-colors shadow-lg"
@@ -178,11 +193,17 @@ function AlbumCard({
             📋 {album.edition}
           </p>
         )}
-        {album.condition && (
-          <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-            Estado: {album.condition}
-          </p>
-        )}
+        {album.format === 'mp3'
+          ? album.quality && (
+              <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+                Calidad: {album.quality}
+              </p>
+            )
+          : album.condition && (
+              <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+                Estado: {album.condition}
+              </p>
+            )}
         {album.notes && (
           <p className="text-xs text-gray-500 dark:text-gray-400 mt-2 line-clamp-2 italic">
             "{album.notes}"
@@ -296,7 +317,7 @@ function AlbumListItem({
         </div>
 
         {/* Actions */}
-        <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+        <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100 transition-opacity">
           <button
             onClick={() => onEdit(album)}
             className="p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg transition-colors"
@@ -365,7 +386,8 @@ function AlbumFormModal({
   const [year, setYear] = useState(album?.year || new Date().getFullYear());
   const [genre, setGenre] = useState(album?.genre || '');
   const [format, setFormat] = useState<Format>(album?.format || 'vinyl');
-  const [status, setStatus] = useState<Status>(album?.status || 'wantToListen');
+  const [status, setStatus] = useState<Status>(album?.status || 'owned');
+  const [quality, setQuality] = useState(album?.quality || '320 kbps');
   const [rating, setRating] = useState(album?.rating || 0);
   const [notes, setNotes] = useState(album?.notes || '');
   const [coverColor, setCoverColor] = useState(album?.coverColor || getRandomColor());
@@ -385,7 +407,8 @@ function AlbumFormModal({
       rating,
       notes: notes.trim(),
       coverColor,
-      condition,
+      condition: format === 'mp3' ? '' : condition,
+      quality: format === 'mp3' ? quality : '',
       edition: edition.trim(),
     });
   };
@@ -457,7 +480,7 @@ function AlbumFormModal({
                   value={year}
                   onChange={(e) => setYear(parseInt(e.target.value) || 0)}
                   min="1900"
-                  max="2030"
+                  max={maxYear}
                   className="w-full px-4 py-2.5 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none transition-all"
                 />
               </div>
@@ -485,23 +508,23 @@ function AlbumFormModal({
                   onChange={(e) => setFormat(e.target.value as Format)}
                   className="w-full px-4 py-2.5 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none transition-all"
                 >
-                  <option value="vinyl">💿 Vinilo</option>
-                  <option value="cd">💽 CD</option>
-                  <option value="cassette">📼 Cassette</option>
+                  {FORMATS.map((f) => (
+                    <option key={f} value={f}>{formatIcons[f]} {formatLabels[f]}</option>
+                  ))}
                 </select>
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                  Estado de escucha
+                  Situación
                 </label>
                 <select
                   value={status}
                   onChange={(e) => setStatus(e.target.value as Status)}
                   className="w-full px-4 py-2.5 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none transition-all"
                 >
-                  <option value="wantToListen">🎵 Quiero escuchar</option>
-                  <option value="listening">▶️ Escuchando</option>
-                  <option value="listened">✅ Escuchado</option>
+                  {STATUSES.map((st) => (
+                    <option key={st} value={st}>{statusLabels[st]}</option>
+                  ))}
                 </select>
               </div>
             </div>
@@ -509,17 +532,29 @@ function AlbumFormModal({
             <div className="grid grid-cols-2 gap-4">
               <div>
                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                  Estado físico
+                  {format === 'mp3' ? 'Calidad' : 'Estado físico'}
                 </label>
-                <select
-                  value={condition}
-                  onChange={(e) => setCondition(e.target.value)}
-                  className="w-full px-4 py-2.5 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none transition-all"
-                >
-                  {conditions.map((c) => (
-                    <option key={c} value={c}>{c}</option>
-                  ))}
-                </select>
+                {format === 'mp3' ? (
+                  <select
+                    value={quality}
+                    onChange={(e) => setQuality(e.target.value)}
+                    className="w-full px-4 py-2.5 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none transition-all"
+                  >
+                    {qualities.map((q) => (
+                      <option key={q} value={q}>{q}</option>
+                    ))}
+                  </select>
+                ) : (
+                  <select
+                    value={condition}
+                    onChange={(e) => setCondition(e.target.value)}
+                    className="w-full px-4 py-2.5 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none transition-all"
+                  >
+                    {conditions.map((c) => (
+                      <option key={c} value={c}>{c}</option>
+                    ))}
+                  </select>
+                )}
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
@@ -591,7 +626,7 @@ function AlbumFormModal({
               <textarea
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                placeholder="Notas sobre tu copia, ediciones especiales, dónde lo compraste..."
+                placeholder={format === 'mp3' ? 'Dónde lo tienes guardado, de dónde lo descargaste...' : 'Notas sobre tu copia, dónde lo compraste...'}
                 rows={3}
                 className="w-full px-4 py-2.5 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none transition-all resize-none"
               />
@@ -620,42 +655,43 @@ function AlbumFormModal({
 }
 
 // Stats Component
+const formatStatColors: Record<Format, string> = {
+  vinyl: 'text-purple-600 dark:text-purple-400',
+  cd: 'text-blue-600 dark:text-blue-400',
+  cassette: 'text-amber-600 dark:text-amber-400',
+  mp3: 'text-teal-600 dark:text-teal-400',
+};
+
+function StatBox({ value, label, color }: { value: string | number; label: string; color: string }) {
+  return (
+    <div className="bg-white dark:bg-gray-800 rounded-xl p-3 text-center border border-gray-100 dark:border-gray-700">
+      <div className={`text-2xl font-bold ${color}`}>{value}</div>
+      <div className="text-xs text-gray-500 dark:text-gray-400">{label}</div>
+    </div>
+  );
+}
+
 function Stats({ albums }: { albums: Album[] }) {
-  const total = albums.length;
-  const vinyls = albums.filter((a) => a.format === 'vinyl').length;
-  const cds = albums.filter((a) => a.format === 'cd').length;
-  const cassettes = albums.filter((a) => a.format === 'cassette').length;
-  const listened = albums.filter((a) => a.status === 'listened').length;
-  const avgRating = albums.filter((a) => a.rating > 0).length > 0
-    ? (albums.filter((a) => a.rating > 0).reduce((sum, a) => sum + a.rating, 0) / albums.filter((a) => a.rating > 0).length).toFixed(1)
+  const owned = albums.filter((a) => a.status !== 'wishlist');
+  const wishlist = albums.length - owned.length;
+  const rated = albums.filter((a) => a.rating > 0);
+  const avgRating = rated.length > 0
+    ? (rated.reduce((sum, a) => sum + a.rating, 0) / rated.length).toFixed(1)
     : '—';
 
   return (
-    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-      <div className="bg-white dark:bg-gray-800 rounded-xl p-3 text-center border border-gray-100 dark:border-gray-700">
-        <div className="text-2xl font-bold text-indigo-600 dark:text-indigo-400">{total}</div>
-        <div className="text-xs text-gray-500 dark:text-gray-400">Total</div>
-      </div>
-      <div className="bg-white dark:bg-gray-800 rounded-xl p-3 text-center border border-gray-100 dark:border-gray-700">
-        <div className="text-2xl font-bold text-purple-600 dark:text-purple-400">{vinyls}</div>
-        <div className="text-xs text-gray-500 dark:text-gray-400">💿 Vinilos</div>
-      </div>
-      <div className="bg-white dark:bg-gray-800 rounded-xl p-3 text-center border border-gray-100 dark:border-gray-700">
-        <div className="text-2xl font-bold text-blue-600 dark:text-blue-400">{cds}</div>
-        <div className="text-xs text-gray-500 dark:text-gray-400">💽 CDs</div>
-      </div>
-      <div className="bg-white dark:bg-gray-800 rounded-xl p-3 text-center border border-gray-100 dark:border-gray-700">
-        <div className="text-2xl font-bold text-amber-600 dark:text-amber-400">{cassettes}</div>
-        <div className="text-xs text-gray-500 dark:text-gray-400">📼 Cassettes</div>
-      </div>
-      <div className="bg-white dark:bg-gray-800 rounded-xl p-3 text-center border border-gray-100 dark:border-gray-700">
-        <div className="text-2xl font-bold text-green-600 dark:text-green-400">{listened}</div>
-        <div className="text-xs text-gray-500 dark:text-gray-400">✅ Escuchados</div>
-      </div>
-      <div className="bg-white dark:bg-gray-800 rounded-xl p-3 text-center border border-gray-100 dark:border-gray-700">
-        <div className="text-2xl font-bold text-rose-600 dark:text-rose-400">{avgRating}</div>
-        <div className="text-xs text-gray-500 dark:text-gray-400">⭐ Media</div>
-      </div>
+    <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
+      <StatBox value={owned.length} label="En colección" color="text-indigo-600 dark:text-indigo-400" />
+      {FORMATS.map((f) => (
+        <StatBox
+          key={f}
+          value={owned.filter((a) => a.format === f).length}
+          label={`${formatIcons[f]} ${formatPlurals[f]}`}
+          color={formatStatColors[f]}
+        />
+      ))}
+      <StatBox value={wishlist} label="❤️ Lo quiero" color="text-rose-600 dark:text-rose-400" />
+      <StatBox value={avgRating} label="⭐ Media" color="text-gray-700 dark:text-gray-300" />
     </div>
   );
 }
@@ -677,10 +713,11 @@ export default function App() {
 
   const filteredAlbums = albums
     .filter((album) => {
+      const q = searchQuery.trim().toLowerCase();
       const matchesSearch =
-        album.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        album.artist.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        album.genre.toLowerCase().includes(searchQuery.toLowerCase());
+        !q ||
+        [album.title, album.artist, album.genre, album.edition, album.notes]
+          .some((field) => field.toLowerCase().includes(q));
       const matchesFormat = formatFilter === 'all' || album.format === formatFilter;
       const matchesStatus = statusFilter === 'all' || album.status === statusFilter;
       return matchesSearch && matchesFormat && matchesStatus;
@@ -746,7 +783,7 @@ export default function App() {
                     MiDiscotecapp
                   </h1>
                   <p className="text-xs text-gray-500 dark:text-gray-400">
-                    Tu colección de música física
+                    Vinilos, CDs, cassettes y MP3
                   </p>
                 </div>
               </div>
@@ -791,7 +828,7 @@ export default function App() {
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Buscar por título, artista o género..."
+                  placeholder="Buscar por título, artista, género o notas..."
                   className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none transition-all"
                 />
               </div>
@@ -833,24 +870,24 @@ export default function App() {
                           className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm outline-none focus:ring-2 focus:ring-indigo-500"
                         >
                           <option value="all">Todos los formatos</option>
-                          <option value="vinyl">💿 Vinilos</option>
-                          <option value="cd">💽 CDs</option>
-                          <option value="cassette">📼 Cassettes</option>
+                          {FORMATS.map((f) => (
+                            <option key={f} value={f}>{formatIcons[f]} {formatPlurals[f]}</option>
+                          ))}
                         </select>
                       </div>
                       <div>
                         <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">
-                          Estado de escucha
+                          Situación
                         </label>
                         <select
                           value={statusFilter}
                           onChange={(e) => setStatusFilter(e.target.value as Status | 'all')}
                           className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm outline-none focus:ring-2 focus:ring-indigo-500"
                         >
-                          <option value="all">Todos</option>
-                          <option value="wantToListen">🎵 Quiero escuchar</option>
-                          <option value="listening">▶️ Escuchando</option>
-                          <option value="listened">✅ Escuchado</option>
+                          <option value="all">Todas</option>
+                          {STATUSES.map((st) => (
+                            <option key={st} value={st}>{statusLabels[st]}</option>
+                          ))}
                         </select>
                       </div>
                       <div>
@@ -1008,10 +1045,10 @@ export default function App() {
         <footer className="border-t border-gray-200 dark:border-gray-700 mt-12">
           <div className="max-w-7xl mx-auto px-4 py-6 text-center">
             <p className="text-sm text-gray-500 dark:text-gray-400">
-              🎵 MiDiscotecapp — Tu colección de música física en un solo lugar
+              🎵 MiDiscotecapp — Tu colección de música en un solo lugar
             </p>
             <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">
-              Vinilos · CDs · Cassettes
+              Vinilos · CDs · Cassettes · MP3
             </p>
           </div>
         </footer>
