@@ -1,4 +1,7 @@
 # MiDiscotecapp
+
+**[▶ Pruébala en el navegador](https://albertuxo085.github.io/MiDiscotecapp/)** — no necesita instalación.
+
 Marcapáginas de Colección Musical: catálogo personal de vinilos, CDs, cassettes y MP3.
 
 ## Funciones
@@ -15,3 +18,6 @@ npm install
 npm run dev      # desarrollo en http://localhost:3000
 npm run build    # versión final en dist/
 ```
+
+## Licencia
+MIT. Consulta [LICENSE](LICENSE).
