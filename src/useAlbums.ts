@@ -15,6 +15,8 @@ const defaultAlbums: Album[] = [
     rating: 5,
     notes: 'Un clásico imprescindible. La cara B es perfecta.',
     coverColor: '#4A90D9',
+    condition: 'Excelente',
+    edition: 'Original UK pressing',
     createdAt: '2024-01-15T10:00:00Z',
   },
   {
@@ -28,6 +30,8 @@ const defaultAlbums: Album[] = [
     rating: 5,
     notes: 'Obra maestra del rock alternativo.',
     coverColor: '#2C3E50',
+    condition: 'Como nuevo',
+    edition: 'Primera edición',
     createdAt: '2024-02-20T10:00:00Z',
   },
   {
@@ -41,6 +45,8 @@ const defaultAlbums: Album[] = [
     rating: 4,
     notes: 'Edición original de 180g.',
     coverColor: '#1A1A1A',
+    condition: 'Muy bueno',
+    edition: 'Remasterizado 180g',
     createdAt: '2024-03-01T10:00:00Z',
   },
   {
@@ -54,6 +60,8 @@ const defaultAlbums: Album[] = [
     rating: 5,
     notes: 'Primera edición. Sonido increíble.',
     coverColor: '#0D0D0D',
+    condition: 'Bueno',
+    edition: 'Primera edición UK',
     createdAt: '2024-03-10T10:00:00Z',
   },
   {
@@ -67,6 +75,8 @@ const defaultAlbums: Album[] = [
     rating: 4,
     notes: 'Cassette original con el booklet.',
     coverColor: '#3498DB',
+    condition: 'Muy bueno',
+    edition: 'Original DGC Records',
     createdAt: '2024-04-05T10:00:00Z',
   },
   {
@@ -80,6 +90,8 @@ const defaultAlbums: Album[] = [
     rating: 0,
     notes: 'Reedición de 2020. Pendiente de escuchar.',
     coverColor: '#1E3A5F',
+    condition: 'Como nuevo',
+    edition: 'Reedición 2020 Mobile Fidelity',
     createdAt: '2024-05-01T10:00:00Z',
   },
 ];
@@ -118,5 +130,31 @@ export function useAlbums() {
     setAlbums((prev) => prev.filter((a) => a.id !== id));
   };
 
-  return { albums, addAlbum, updateAlbum, deleteAlbum };
+  const exportData = () => {
+    const data = JSON.stringify(albums, null, 2);
+    const blob = new Blob([data], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `midiscoteca_backup_${new Date().toISOString().split('T')[0]}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const importData = (file: File) => {
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      try {
+        const imported = JSON.parse(e.target?.result as string);
+        if (Array.isArray(imported)) {
+          setAlbums(imported);
+        }
+      } catch {
+        alert('Error al importar: archivo no válido');
+      }
+    };
+    reader.readAsText(file);
+  };
+
+  return { albums, addAlbum, updateAlbum, deleteAlbum, exportData, importData };
 }

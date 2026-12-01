@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Disc3,
@@ -16,8 +16,14 @@ import {
   ChevronDown,
   SortAsc,
   SortDesc,
+  Download,
+  Upload,
+  Grid3X3,
+  AlignJustify,
+  Moon,
+  Sun,
 } from 'lucide-react';
-import { Album, Format, Status, SortBy, SortOrder } from './types';
+import { Album, Format, Status, SortBy, SortOrder, ViewMode } from './types';
 import { useAlbums } from './useAlbums';
 
 const formatLabels: Record<Format, string> = {
@@ -50,17 +56,39 @@ const statusIcons: Record<Status, React.ReactNode> = {
   wantToListen: <ListMusic size={12} />,
 };
 
+const conditions = ['Como nuevo', 'Excelente', 'Muy bueno', 'Bueno', 'Aceptable', 'Regular'];
+
 const coverColors = [
   '#E74C3C', '#3498DB', '#2ECC71', '#F39C12', '#9B59B6',
   '#1ABC9C', '#E67E22', '#34495E', '#16A085', '#C0392B',
   '#2980B9', '#27AE60', '#8E44AD', '#D35400', '#2C3E50',
+  '#F1C40F', '#E91E63', '#00BCD4', '#795548', '#607D8B',
 ];
 
 function getRandomColor() {
   return coverColors[Math.floor(Math.random() * coverColors.length)];
 }
 
-// Album Card Component
+// Theme hook
+function useTheme() {
+  const [isDark, setIsDark] = useState(() => {
+    const stored = localStorage.getItem('midiscoteca_theme');
+    if (stored) return stored === 'dark';
+    return window.matchMedia('(prefers-color-scheme: dark)').matches;
+  });
+
+  const toggleTheme = () => {
+    setIsDark((prev) => {
+      const next = !prev;
+      localStorage.setItem('midiscoteca_theme', next ? 'dark' : 'light');
+      return next;
+    });
+  };
+
+  return { isDark, toggleTheme };
+}
+
+// Album Card Component (Grid View)
 function AlbumCard({
   album,
   onEdit,
@@ -86,7 +114,7 @@ function AlbumCard({
         className="h-48 relative overflow-hidden flex items-center justify-center"
         style={{ backgroundColor: album.coverColor }}
       >
-        <div className="text-6xl opacity-80">{formatIcons[album.format]}</div>
+        <div className="text-6xl opacity-80 select-none">{formatIcons[album.format]}</div>
         <div className="absolute inset-0 bg-gradient-to-t from-black/40 to-transparent" />
         
         {/* Format badge */}
@@ -105,12 +133,14 @@ function AlbumCard({
           <button
             onClick={() => onEdit(album)}
             className="p-2 bg-white/90 rounded-full hover:bg-white transition-colors shadow-lg"
+            title="Editar"
           >
             <Edit3 size={16} className="text-gray-700" />
           </button>
           <button
             onClick={() => setShowConfirm(true)}
             className="p-2 bg-white/90 rounded-full hover:bg-white transition-colors shadow-lg"
+            title="Eliminar"
           >
             <Trash2 size={16} className="text-red-500" />
           </button>
@@ -143,6 +173,16 @@ function AlbumCard({
             ))}
           </div>
         </div>
+        {album.edition && (
+          <p className="text-xs text-indigo-600 dark:text-indigo-400 mt-2 font-medium">
+            📋 {album.edition}
+          </p>
+        )}
+        {album.condition && (
+          <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+            Estado: {album.condition}
+          </p>
+        )}
         {album.notes && (
           <p className="text-xs text-gray-500 dark:text-gray-400 mt-2 line-clamp-2 italic">
             "{album.notes}"
@@ -186,6 +226,130 @@ function AlbumCard({
   );
 }
 
+// Album List Item Component (List View)
+function AlbumListItem({
+  album,
+  onEdit,
+  onDelete,
+}: {
+  album: Album;
+  onEdit: (album: Album) => void;
+  onDelete: (id: string) => void;
+}) {
+  const [showConfirm, setShowConfirm] = useState(false);
+
+  return (
+    <motion.div
+      layout
+      initial={{ opacity: 0, x: -20 }}
+      animate={{ opacity: 1, x: 0 }}
+      exit={{ opacity: 0, x: 20 }}
+      transition={{ duration: 0.2 }}
+      className="group bg-white dark:bg-gray-800 rounded-xl shadow-sm hover:shadow-md transition-all duration-200 border border-gray-100 dark:border-gray-700 overflow-hidden"
+    >
+      <div className="flex items-center gap-4 p-4">
+        {/* Mini cover */}
+        <div
+          className="w-14 h-14 rounded-lg flex items-center justify-center flex-shrink-0 text-2xl"
+          style={{ backgroundColor: album.coverColor }}
+        >
+          {formatIcons[album.format]}
+        </div>
+
+        {/* Info */}
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-2">
+            <h3 className="font-bold text-gray-900 dark:text-white truncate">
+              {album.title}
+            </h3>
+            <span className={`flex-shrink-0 rounded-full px-2 py-0.5 text-xs font-medium flex items-center gap-1 ${statusColors[album.status]}`}>
+              {statusIcons[album.status]}
+              <span className="hidden sm:inline">{statusLabels[album.status]}</span>
+            </span>
+          </div>
+          <p className="text-sm text-gray-600 dark:text-gray-400 truncate">
+            {album.artist} · {album.year} · {album.genre}
+          </p>
+          <div className="flex items-center gap-3 mt-1">
+            <span className="text-xs text-gray-500 dark:text-gray-400 bg-gray-100 dark:bg-gray-700 px-2 py-0.5 rounded-full">
+              {formatLabels[album.format]}
+            </span>
+            {album.edition && (
+              <span className="text-xs text-indigo-600 dark:text-indigo-400 hidden sm:inline">
+                {album.edition}
+              </span>
+            )}
+            <div className="flex items-center gap-0.5">
+              {[1, 2, 3, 4, 5].map((star) => (
+                <Star
+                  key={star}
+                  size={12}
+                  className={
+                    star <= album.rating
+                      ? 'text-amber-400 fill-amber-400'
+                      : 'text-gray-300 dark:text-gray-600'
+                  }
+                />
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* Actions */}
+        <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+          <button
+            onClick={() => onEdit(album)}
+            className="p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg transition-colors"
+            title="Editar"
+          >
+            <Edit3 size={16} className="text-gray-500 dark:text-gray-400" />
+          </button>
+          <button
+            onClick={() => setShowConfirm(true)}
+            className="p-2 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors"
+            title="Eliminar"
+          >
+            <Trash2 size={16} className="text-red-400" />
+          </button>
+        </div>
+      </div>
+
+      {/* Delete confirmation */}
+      <AnimatePresence>
+        {showConfirm && (
+          <motion.div
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            className="overflow-hidden border-t border-gray-100 dark:border-gray-700"
+          >
+            <div className="flex items-center justify-center gap-3 p-3 bg-red-50 dark:bg-red-900/10">
+              <p className="text-sm text-gray-700 dark:text-gray-300">
+                ¿Eliminar "{album.title}"?
+              </p>
+              <button
+                onClick={() => {
+                  onDelete(album.id);
+                  setShowConfirm(false);
+                }}
+                className="px-3 py-1.5 bg-red-500 text-white rounded-lg text-xs font-medium hover:bg-red-600 transition-colors"
+              >
+                Sí, eliminar
+              </button>
+              <button
+                onClick={() => setShowConfirm(false)}
+                className="px-3 py-1.5 bg-gray-200 dark:bg-gray-600 text-gray-700 dark:text-gray-200 rounded-lg text-xs font-medium hover:bg-gray-300 dark:hover:bg-gray-500 transition-colors"
+              >
+                No
+              </button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </motion.div>
+  );
+}
+
 // Album Form Modal
 function AlbumFormModal({
   album,
@@ -205,6 +369,8 @@ function AlbumFormModal({
   const [rating, setRating] = useState(album?.rating || 0);
   const [notes, setNotes] = useState(album?.notes || '');
   const [coverColor, setCoverColor] = useState(album?.coverColor || getRandomColor());
+  const [condition, setCondition] = useState(album?.condition || 'Como nuevo');
+  const [edition, setEdition] = useState(album?.edition || '');
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -219,6 +385,8 @@ function AlbumFormModal({
       rating,
       notes: notes.trim(),
       coverColor,
+      condition,
+      edition: edition.trim(),
     });
   };
 
@@ -273,7 +441,7 @@ function AlbumFormModal({
                 type="text"
                 value={artist}
                 onChange={(e) => setArtist(e.target.value)}
-                placeholder="Nombre del artista"
+                placeholder="Nombre del artista o banda"
                 className="w-full px-4 py-2.5 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none transition-all"
                 required
               />
@@ -301,7 +469,7 @@ function AlbumFormModal({
                   type="text"
                   value={genre}
                   onChange={(e) => setGenre(e.target.value)}
-                  placeholder="Rock, Jazz..."
+                  placeholder="Rock, Jazz, Pop..."
                   className="w-full px-4 py-2.5 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none transition-all"
                 />
               </div>
@@ -324,7 +492,7 @@ function AlbumFormModal({
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                  Estado
+                  Estado de escucha
                 </label>
                 <select
                   value={status}
@@ -335,6 +503,35 @@ function AlbumFormModal({
                   <option value="listening">▶️ Escuchando</option>
                   <option value="listened">✅ Escuchado</option>
                 </select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                  Estado físico
+                </label>
+                <select
+                  value={condition}
+                  onChange={(e) => setCondition(e.target.value)}
+                  className="w-full px-4 py-2.5 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none transition-all"
+                >
+                  {conditions.map((c) => (
+                    <option key={c} value={c}>{c}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                  Edición
+                </label>
+                <input
+                  type="text"
+                  value={edition}
+                  onChange={(e) => setEdition(e.target.value)}
+                  placeholder="Ej: Primera edición, Deluxe..."
+                  className="w-full px-4 py-2.5 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none transition-all"
+                />
               </div>
             </div>
 
@@ -367,7 +564,7 @@ function AlbumFormModal({
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
                 Color de portada
               </label>
               <div className="flex flex-wrap gap-2">
@@ -376,7 +573,7 @@ function AlbumFormModal({
                     key={color}
                     type="button"
                     onClick={() => setCoverColor(color)}
-                    className={`w-8 h-8 rounded-full transition-all ${
+                    className={`w-7 h-7 rounded-full transition-all ${
                       coverColor === color
                         ? 'ring-2 ring-offset-2 ring-indigo-500 dark:ring-offset-gray-800 scale-110'
                         : 'hover:scale-110'
@@ -394,7 +591,7 @@ function AlbumFormModal({
               <textarea
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                placeholder="Notas sobre tu copia, ediciones especiales..."
+                placeholder="Notas sobre tu copia, ediciones especiales, dónde lo compraste..."
                 rows={3}
                 className="w-full px-4 py-2.5 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none transition-all resize-none"
               />
@@ -429,28 +626,35 @@ function Stats({ albums }: { albums: Album[] }) {
   const cds = albums.filter((a) => a.format === 'cd').length;
   const cassettes = albums.filter((a) => a.format === 'cassette').length;
   const listened = albums.filter((a) => a.status === 'listened').length;
+  const avgRating = albums.filter((a) => a.rating > 0).length > 0
+    ? (albums.filter((a) => a.rating > 0).reduce((sum, a) => sum + a.rating, 0) / albums.filter((a) => a.rating > 0).length).toFixed(1)
+    : '—';
 
   return (
-    <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
       <div className="bg-white dark:bg-gray-800 rounded-xl p-3 text-center border border-gray-100 dark:border-gray-700">
         <div className="text-2xl font-bold text-indigo-600 dark:text-indigo-400">{total}</div>
         <div className="text-xs text-gray-500 dark:text-gray-400">Total</div>
       </div>
       <div className="bg-white dark:bg-gray-800 rounded-xl p-3 text-center border border-gray-100 dark:border-gray-700">
         <div className="text-2xl font-bold text-purple-600 dark:text-purple-400">{vinyls}</div>
-        <div className="text-xs text-gray-500 dark:text-gray-400">Vinilos</div>
+        <div className="text-xs text-gray-500 dark:text-gray-400">💿 Vinilos</div>
       </div>
       <div className="bg-white dark:bg-gray-800 rounded-xl p-3 text-center border border-gray-100 dark:border-gray-700">
         <div className="text-2xl font-bold text-blue-600 dark:text-blue-400">{cds}</div>
-        <div className="text-xs text-gray-500 dark:text-gray-400">CDs</div>
+        <div className="text-xs text-gray-500 dark:text-gray-400">💽 CDs</div>
       </div>
       <div className="bg-white dark:bg-gray-800 rounded-xl p-3 text-center border border-gray-100 dark:border-gray-700">
         <div className="text-2xl font-bold text-amber-600 dark:text-amber-400">{cassettes}</div>
-        <div className="text-xs text-gray-500 dark:text-gray-400">Cassettes</div>
+        <div className="text-xs text-gray-500 dark:text-gray-400">📼 Cassettes</div>
       </div>
       <div className="bg-white dark:bg-gray-800 rounded-xl p-3 text-center border border-gray-100 dark:border-gray-700">
         <div className="text-2xl font-bold text-green-600 dark:text-green-400">{listened}</div>
-        <div className="text-xs text-gray-500 dark:text-gray-400">Escuchados</div>
+        <div className="text-xs text-gray-500 dark:text-gray-400">✅ Escuchados</div>
+      </div>
+      <div className="bg-white dark:bg-gray-800 rounded-xl p-3 text-center border border-gray-100 dark:border-gray-700">
+        <div className="text-2xl font-bold text-rose-600 dark:text-rose-400">{avgRating}</div>
+        <div className="text-xs text-gray-500 dark:text-gray-400">⭐ Media</div>
       </div>
     </div>
   );
@@ -458,7 +662,8 @@ function Stats({ albums }: { albums: Album[] }) {
 
 // Main App
 export default function App() {
-  const { albums, addAlbum, updateAlbum, deleteAlbum } = useAlbums();
+  const { albums, addAlbum, updateAlbum, deleteAlbum, exportData, importData } = useAlbums();
+  const { isDark, toggleTheme } = useTheme();
   const [searchQuery, setSearchQuery] = useState('');
   const [formatFilter, setFormatFilter] = useState<Format | 'all'>('all');
   const [statusFilter, setStatusFilter] = useState<Status | 'all'>('all');
@@ -467,6 +672,8 @@ export default function App() {
   const [showForm, setShowForm] = useState(false);
   const [editingAlbum, setEditingAlbum] = useState<Album | null>(null);
   const [showFilters, setShowFilters] = useState(false);
+  const [viewMode, setViewMode] = useState<ViewMode>('grid');
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const filteredAlbums = albums
     .filter((album) => {
@@ -515,225 +722,314 @@ export default function App() {
     setShowForm(true);
   };
 
+  const handleImport = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      importData(file);
+      e.target.value = '';
+    }
+  };
+
   return (
-    <div className="min-h-screen bg-gray-50 dark:bg-gray-900 transition-colors">
-      {/* Header */}
-      <header className="sticky top-0 z-40 bg-white/80 dark:bg-gray-800/80 backdrop-blur-lg border-b border-gray-200 dark:border-gray-700">
-        <div className="max-w-7xl mx-auto px-4 py-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-xl flex items-center justify-center shadow-lg shadow-indigo-500/25">
-                <Disc3 size={22} className="text-white" />
+    <div className={isDark ? 'dark' : ''}>
+      <div className="min-h-screen bg-gray-50 dark:bg-gray-900 transition-colors">
+        {/* Header */}
+        <header className="sticky top-0 z-40 bg-white/80 dark:bg-gray-800/80 backdrop-blur-lg border-b border-gray-200 dark:border-gray-700">
+          <div className="max-w-7xl mx-auto px-4 py-4">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-xl flex items-center justify-center shadow-lg shadow-indigo-500/25">
+                  <Disc3 size={22} className="text-white" />
+                </div>
+                <div>
+                  <h1 className="text-xl font-bold text-gray-900 dark:text-white">
+                    MiDiscoteca
+                  </h1>
+                  <p className="text-xs text-gray-500 dark:text-gray-400">
+                    Tu colección de música física
+                  </p>
+                </div>
               </div>
-              <div>
-                <h1 className="text-xl font-bold text-gray-900 dark:text-white">
-                  MiDiscoteca
-                </h1>
-                <p className="text-xs text-gray-500 dark:text-gray-400">
-                  Tu colección de música física
-                </p>
+              <div className="flex items-center gap-2">
+                {/* Theme toggle */}
+                <button
+                  onClick={toggleTheme}
+                  className="p-2.5 rounded-xl border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors"
+                  title={isDark ? 'Modo claro' : 'Modo oscuro'}
+                >
+                  {isDark ? <Sun size={18} className="text-amber-400" /> : <Moon size={18} className="text-gray-500" />}
+                </button>
+                {/* Add button */}
+                <button
+                  onClick={() => {
+                    setEditingAlbum(null);
+                    setShowForm(true);
+                  }}
+                  className="flex items-center gap-2 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-medium rounded-xl transition-all shadow-lg shadow-indigo-500/25 hover:shadow-indigo-500/40"
+                >
+                  <Plus size={18} />
+                  <span className="hidden sm:inline">Añadir</span>
+                </button>
               </div>
             </div>
-            <button
-              onClick={() => {
-                setEditingAlbum(null);
-                setShowForm(true);
-              }}
-              className="flex items-center gap-2 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-medium rounded-xl transition-all shadow-lg shadow-indigo-500/25 hover:shadow-indigo-500/40"
-            >
-              <Plus size={18} />
-              <span className="hidden sm:inline">Añadir</span>
-            </button>
           </div>
-        </div>
-      </header>
+        </header>
 
-      <main className="max-w-7xl mx-auto px-4 py-6 space-y-6">
-        {/* Stats */}
-        <Stats albums={albums} />
+        <main className="max-w-7xl mx-auto px-4 py-6 space-y-6">
+          {/* Stats */}
+          <Stats albums={albums} />
 
-        {/* Search and Filters */}
-        <div className="space-y-3">
-          <div className="flex gap-3">
-            <div className="flex-1 relative">
-              <Search
-                size={18}
-                className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
-              />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Buscar por título, artista o género..."
-                className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none transition-all"
-              />
-            </div>
-            <button
-              onClick={() => setShowFilters(!showFilters)}
-              className={`flex items-center gap-2 px-4 py-2.5 rounded-xl border transition-all ${
-                showFilters
-                  ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-900/20 text-indigo-600 dark:text-indigo-400'
-                  : 'border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:border-gray-400'
-              }`}
-            >
-              <Filter size={18} />
-              <ChevronDown
-                size={14}
-                className={`transition-transform ${showFilters ? 'rotate-180' : ''}`}
-              />
-            </button>
-          </div>
-
-          {/* Filter panel */}
-          <AnimatePresence>
-            {showFilters && (
-              <motion.div
-                initial={{ height: 0, opacity: 0 }}
-                animate={{ height: 'auto', opacity: 1 }}
-                exit={{ height: 0, opacity: 0 }}
-                transition={{ duration: 0.2 }}
-                className="overflow-hidden"
+          {/* Search and Filters */}
+          <div className="space-y-3">
+            <div className="flex gap-3">
+              <div className="flex-1 relative">
+                <Search
+                  size={18}
+                  className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
+                />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Buscar por título, artista o género..."
+                  className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none transition-all"
+                />
+              </div>
+              <button
+                onClick={() => setShowFilters(!showFilters)}
+                className={`flex items-center gap-2 px-4 py-2.5 rounded-xl border transition-all ${
+                  showFilters
+                    ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-900/20 text-indigo-600 dark:text-indigo-400'
+                    : 'border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:border-gray-400'
+                }`}
               >
-                <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-4 space-y-4">
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                    <div>
-                      <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">
-                        Formato
-                      </label>
-                      <select
-                        value={formatFilter}
-                        onChange={(e) => setFormatFilter(e.target.value as Format | 'all')}
-                        className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm outline-none focus:ring-2 focus:ring-indigo-500"
-                      >
-                        <option value="all">Todos</option>
-                        <option value="vinyl">💿 Vinilos</option>
-                        <option value="cd">💽 CDs</option>
-                        <option value="cassette">📼 Cassettes</option>
-                      </select>
-                    </div>
-                    <div>
-                      <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">
-                        Estado
-                      </label>
-                      <select
-                        value={statusFilter}
-                        onChange={(e) => setStatusFilter(e.target.value as Status | 'all')}
-                        className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm outline-none focus:ring-2 focus:ring-indigo-500"
-                      >
-                        <option value="all">Todos</option>
-                        <option value="wantToListen">🎵 Quiero escuchar</option>
-                        <option value="listening">▶️ Escuchando</option>
-                        <option value="listened">✅ Escuchado</option>
-                      </select>
-                    </div>
-                    <div>
-                      <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">
-                        Ordenar por
-                      </label>
-                      <div className="flex gap-2">
+                <Filter size={18} />
+                <ChevronDown
+                  size={14}
+                  className={`transition-transform ${showFilters ? 'rotate-180' : ''}`}
+                />
+              </button>
+            </div>
+
+            {/* Filter panel */}
+            <AnimatePresence>
+              {showFilters && (
+                <motion.div
+                  initial={{ height: 0, opacity: 0 }}
+                  animate={{ height: 'auto', opacity: 1 }}
+                  exit={{ height: 0, opacity: 0 }}
+                  transition={{ duration: 0.2 }}
+                  className="overflow-hidden"
+                >
+                  <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-4 space-y-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                      <div>
+                        <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">
+                          Formato
+                        </label>
                         <select
-                          value={sortBy}
-                          onChange={(e) => setSortBy(e.target.value as SortBy)}
-                          className="flex-1 px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm outline-none focus:ring-2 focus:ring-indigo-500"
+                          value={formatFilter}
+                          onChange={(e) => setFormatFilter(e.target.value as Format | 'all')}
+                          className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm outline-none focus:ring-2 focus:ring-indigo-500"
                         >
-                          <option value="createdAt">Fecha</option>
-                          <option value="title">Título</option>
-                          <option value="artist">Artista</option>
-                          <option value="year">Año</option>
-                          <option value="rating">Puntuación</option>
+                          <option value="all">Todos los formatos</option>
+                          <option value="vinyl">💿 Vinilos</option>
+                          <option value="cd">💽 CDs</option>
+                          <option value="cassette">📼 Cassettes</option>
                         </select>
-                        <button
-                          onClick={() => setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc')}
-                          className="px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors"
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">
+                          Estado de escucha
+                        </label>
+                        <select
+                          value={statusFilter}
+                          onChange={(e) => setStatusFilter(e.target.value as Status | 'all')}
+                          className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm outline-none focus:ring-2 focus:ring-indigo-500"
                         >
-                          {sortOrder === 'asc' ? <SortAsc size={16} /> : <SortDesc size={16} />}
-                        </button>
+                          <option value="all">Todos</option>
+                          <option value="wantToListen">🎵 Quiero escuchar</option>
+                          <option value="listening">▶️ Escuchando</option>
+                          <option value="listened">✅ Escuchado</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">
+                          Ordenar por
+                        </label>
+                        <div className="flex gap-2">
+                          <select
+                            value={sortBy}
+                            onChange={(e) => setSortBy(e.target.value as SortBy)}
+                            className="flex-1 px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm outline-none focus:ring-2 focus:ring-indigo-500"
+                          >
+                            <option value="createdAt">Fecha añadido</option>
+                            <option value="title">Título</option>
+                            <option value="artist">Artista</option>
+                            <option value="year">Año</option>
+                            <option value="rating">Puntuación</option>
+                          </select>
+                          <button
+                            onClick={() => setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc')}
+                            className="px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors"
+                          >
+                            {sortOrder === 'asc' ? <SortAsc size={16} /> : <SortDesc size={16} />}
+                          </button>
+                        </div>
                       </div>
                     </div>
                   </div>
-                </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </div>
-
-        {/* Results count */}
-        <div className="flex items-center justify-between">
-          <p className="text-sm text-gray-500 dark:text-gray-400">
-            {filteredAlbums.length} {filteredAlbums.length === 1 ? 'álbum' : 'álbumes'}
-            {searchQuery && ` para "${searchQuery}"`}
-          </p>
-        </div>
-
-        {/* Album Grid */}
-        {filteredAlbums.length > 0 ? (
-          <motion.div
-            layout
-            className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5"
-          >
-            <AnimatePresence mode="popLayout">
-              {filteredAlbums.map((album) => (
-                <AlbumCard
-                  key={album.id}
-                  album={album}
-                  onEdit={handleEdit}
-                  onDelete={deleteAlbum}
-                />
-              ))}
+                </motion.div>
+              )}
             </AnimatePresence>
-          </motion.div>
-        ) : (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            className="flex flex-col items-center justify-center py-20 text-center"
-          >
-            <div className="w-20 h-20 bg-gray-100 dark:bg-gray-800 rounded-full flex items-center justify-center mb-4">
-              <Music2 size={32} className="text-gray-400" />
-            </div>
-            <h3 className="text-lg font-medium text-gray-700 dark:text-gray-300 mb-1">
-              No se encontraron álbumes
-            </h3>
-            <p className="text-sm text-gray-500 dark:text-gray-400 mb-4">
-              {albums.length === 0
-                ? '¡Empieza a añadir música a tu colección!'
-                : 'Prueba a cambiar los filtros de búsqueda'}
+          </div>
+
+          {/* Toolbar: View mode + Import/Export + Results count */}
+          <div className="flex items-center justify-between flex-wrap gap-3">
+            <p className="text-sm text-gray-500 dark:text-gray-400">
+              {filteredAlbums.length} {filteredAlbums.length === 1 ? 'álbum' : 'álbumes'}
+              {searchQuery && ` para "${searchQuery}"`}
             </p>
-            {albums.length === 0 && (
+            <div className="flex items-center gap-2">
+              {/* View mode toggle */}
+              <div className="flex border border-gray-300 dark:border-gray-600 rounded-lg overflow-hidden">
+                <button
+                  onClick={() => setViewMode('grid')}
+                  className={`p-2 transition-colors ${
+                    viewMode === 'grid'
+                      ? 'bg-indigo-100 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400'
+                      : 'bg-white dark:bg-gray-800 text-gray-500 hover:bg-gray-50 dark:hover:bg-gray-700'
+                  }`}
+                  title="Vista cuadrícula"
+                >
+                  <Grid3X3 size={16} />
+                </button>
+                <button
+                  onClick={() => setViewMode('list')}
+                  className={`p-2 transition-colors ${
+                    viewMode === 'list'
+                      ? 'bg-indigo-100 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400'
+                      : 'bg-white dark:bg-gray-800 text-gray-500 hover:bg-gray-50 dark:hover:bg-gray-700'
+                  }`}
+                  title="Vista lista"
+                >
+                  <AlignJustify size={16} />
+                </button>
+              </div>
+              {/* Export */}
               <button
-                onClick={() => setShowForm(true)}
-                className="flex items-center gap-2 px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-medium rounded-xl transition-colors"
+                onClick={exportData}
+                className="p-2 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-500 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
+                title="Exportar colección"
               >
-                <Plus size={18} />
-                Añadir primer álbum
+                <Download size={16} />
               </button>
-            )}
-          </motion.div>
-        )}
-      </main>
+              {/* Import */}
+              <button
+                onClick={() => fileInputRef.current?.click()}
+                className="p-2 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-500 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
+                title="Importar colección"
+              >
+                <Upload size={16} />
+              </button>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".json"
+                onChange={handleImport}
+                className="hidden"
+              />
+            </div>
+          </div>
 
-      {/* Footer */}
-      <footer className="border-t border-gray-200 dark:border-gray-700 mt-12">
-        <div className="max-w-7xl mx-auto px-4 py-6 text-center">
-          <p className="text-sm text-gray-500 dark:text-gray-400">
-            🎵 MiDiscoteca — Tu colección de música física en un solo lugar
-          </p>
-        </div>
-      </footer>
+          {/* Album Grid or List */}
+          {filteredAlbums.length > 0 ? (
+            viewMode === 'grid' ? (
+              <motion.div
+                layout
+                className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5"
+              >
+                <AnimatePresence mode="popLayout">
+                  {filteredAlbums.map((album) => (
+                    <AlbumCard
+                      key={album.id}
+                      album={album}
+                      onEdit={handleEdit}
+                      onDelete={deleteAlbum}
+                    />
+                  ))}
+                </AnimatePresence>
+              </motion.div>
+            ) : (
+              <motion.div layout className="space-y-3">
+                <AnimatePresence mode="popLayout">
+                  {filteredAlbums.map((album) => (
+                    <AlbumListItem
+                      key={album.id}
+                      album={album}
+                      onEdit={handleEdit}
+                      onDelete={deleteAlbum}
+                    />
+                  ))}
+                </AnimatePresence>
+              </motion.div>
+            )
+          ) : (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              className="flex flex-col items-center justify-center py-20 text-center"
+            >
+              <div className="w-20 h-20 bg-gray-100 dark:bg-gray-800 rounded-full flex items-center justify-center mb-4">
+                <Music2 size={32} className="text-gray-400" />
+              </div>
+              <h3 className="text-lg font-medium text-gray-700 dark:text-gray-300 mb-1">
+                No se encontraron álbumes
+              </h3>
+              <p className="text-sm text-gray-500 dark:text-gray-400 mb-4">
+                {albums.length === 0
+                  ? '¡Empieza a añadir música a tu colección!'
+                  : 'Prueba a cambiar los filtros de búsqueda'}
+              </p>
+              {albums.length === 0 && (
+                <button
+                  onClick={() => setShowForm(true)}
+                  className="flex items-center gap-2 px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-medium rounded-xl transition-colors"
+                >
+                  <Plus size={18} />
+                  Añadir primer álbum
+                </button>
+              )}
+            </motion.div>
+          )}
+        </main>
 
-      {/* Form Modal */}
-      <AnimatePresence>
-        {showForm && (
-          <AlbumFormModal
-            album={editingAlbum}
-            onSave={handleSave}
-            onClose={() => {
-              setShowForm(false);
-              setEditingAlbum(null);
-            }}
-          />
-        )}
-      </AnimatePresence>
+        {/* Footer */}
+        <footer className="border-t border-gray-200 dark:border-gray-700 mt-12">
+          <div className="max-w-7xl mx-auto px-4 py-6 text-center">
+            <p className="text-sm text-gray-500 dark:text-gray-400">
+              🎵 MiDiscoteca — Tu colección de música física en un solo lugar
+            </p>
+            <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">
+              Vinilos · CDs · Cassettes
+            </p>
+          </div>
+        </footer>
+
+        {/* Form Modal */}
+        <AnimatePresence>
+          {showForm && (
+            <AlbumFormModal
+              album={editingAlbum}
+              onSave={handleSave}
+              onClose={() => {
+                setShowForm(false);
+                setEditingAlbum(null);
+              }}
+            />
+          )}
+        </AnimatePresence>
+      </div>
     </div>
   );
 }

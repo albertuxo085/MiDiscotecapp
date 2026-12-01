@@ -1,5 +1,6 @@
 export type Format = 'vinyl' | 'cd' | 'cassette';
 export type Status = 'listening' | 'listened' | 'wantToListen';
+export type ViewMode = 'grid' | 'list';
 
 export interface Album {
   id: string;
@@ -12,6 +13,8 @@ export interface Album {
   rating: number; // 0-5
   notes: string;
   coverColor: string;
+  condition: string; // estado físico del disco
+  edition: string; // edición especial
   createdAt: string;
 }
 
