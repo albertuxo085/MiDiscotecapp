@@ -22,9 +22,12 @@ import {
   AlignJustify,
   Moon,
   Sun,
+  ImagePlus,
+  Loader2,
 } from 'lucide-react';
 import { Album, Format, Status, SortBy, SortOrder, ViewMode, FORMATS, STATUSES } from './types';
 import { useAlbums } from './useAlbums';
+import { searchMusic, imageFileToDataUrl, MusicResult, SearchMode } from './musicbrainz';
 
 const formatLabels: Record<Format, string> = {
   vinyl: 'Vinilo',
@@ -80,6 +83,23 @@ function getRandomColor() {
   return coverColors[Math.floor(Math.random() * coverColors.length)];
 }
 
+// Portada: imagen si la hay; si no (o si no carga), el icono del formato
+function Cover({ album, emojiClass }: { album: Album; emojiClass: string }) {
+  const [failed, setFailed] = useState(false);
+  if (album.coverUrl && !failed) {
+    return (
+      <img
+        src={album.coverUrl}
+        alt={`Portada de ${album.title}`}
+        loading="lazy"
+        onError={() => setFailed(true)}
+        className="absolute inset-0 w-full h-full object-cover"
+      />
+    );
+  }
+  return <div className={`${emojiClass} select-none`}>{formatIcons[album.format]}</div>;
+}
+
 // Theme hook
 function useTheme() {
   const [isDark, setIsDark] = useState(() => {
@@ -129,7 +149,7 @@ function AlbumCard({
         className="h-48 relative overflow-hidden flex items-center justify-center"
         style={{ backgroundColor: album.coverColor }}
       >
-        <div className="text-6xl opacity-80 select-none">{formatIcons[album.format]}</div>
+        <Cover key={album.coverUrl} album={album} emojiClass="text-6xl opacity-80" />
         <div className="absolute inset-0 bg-gradient-to-t from-black/40 to-transparent" />
         
         {/* Format badge */}
@@ -188,6 +208,11 @@ function AlbumCard({
             ))}
           </div>
         </div>
+        {album.song && (
+          <p className="text-xs text-gray-600 dark:text-gray-300 mt-2 truncate">
+            🎵 {album.song}
+          </p>
+        )}
         {album.edition && (
           <p className="text-xs text-indigo-600 dark:text-indigo-400 mt-2 font-medium">
             📋 {album.edition}
@@ -271,10 +296,10 @@ function AlbumListItem({
       <div className="flex items-center gap-4 p-4">
         {/* Mini cover */}
         <div
-          className="w-14 h-14 rounded-lg flex items-center justify-center flex-shrink-0 text-2xl"
+          className="relative w-14 h-14 rounded-lg overflow-hidden flex items-center justify-center flex-shrink-0"
           style={{ backgroundColor: album.coverColor }}
         >
-          {formatIcons[album.format]}
+          <Cover key={album.coverUrl} album={album} emojiClass="text-2xl" />
         </div>
 
         {/* Info */}
@@ -393,6 +418,50 @@ function AlbumFormModal({
   const [coverColor, setCoverColor] = useState(album?.coverColor || getRandomColor());
   const [condition, setCondition] = useState(album?.condition || 'Como nuevo');
   const [edition, setEdition] = useState(album?.edition || '');
+  const [coverUrl, setCoverUrl] = useState(album?.coverUrl || '');
+  const [song, setSong] = useState(album?.song || '');
+  const [searchMode, setSearchMode] = useState<SearchMode>('album');
+  const [searchText, setSearchText] = useState('');
+  const [searchArtist, setSearchArtist] = useState('');
+  const [searching, setSearching] = useState(false);
+  const [searchError, setSearchError] = useState('');
+  const [results, setResults] = useState<MusicResult[] | null>(null);
+  const coverInputRef = useRef<HTMLInputElement>(null);
+
+  const runSearch = async () => {
+    if (!searchText.trim() && !searchArtist.trim()) return;
+    setSearching(true);
+    setSearchError('');
+    try {
+      setResults(await searchMusic(searchText, searchArtist, searchMode));
+    } catch (err) {
+      setResults(null);
+      setSearchError(err instanceof Error ? err.message : 'No se pudo conectar con MusicBrainz.');
+    } finally {
+      setSearching(false);
+    }
+  };
+
+  const applyResult = (r: MusicResult) => {
+    setTitle(r.title);
+    setArtist(r.artist);
+    if (r.year) setYear(r.year);
+    if (r.genre) setGenre(r.genre);
+    if (r.song) setSong(r.song);
+    setCoverUrl(r.coverUrl);
+    setResults(null);
+  };
+
+  const handleCoverFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      setCoverUrl(await imageFileToDataUrl(file));
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'No se pudo cargar la imagen.');
+    }
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -407,6 +476,8 @@ function AlbumFormModal({
       rating,
       notes: notes.trim(),
       coverColor,
+      coverUrl,
+      song: song.trim(),
       condition: format === 'mp3' ? '' : condition,
       quality: format === 'mp3' ? quality : '',
       edition: edition.trim(),
@@ -442,6 +513,89 @@ function AlbumFormModal({
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-4">
+            {/* Búsqueda de metadatos */}
+            <div className="rounded-xl border border-indigo-200 dark:border-indigo-900/60 bg-indigo-50/60 dark:bg-indigo-900/10 p-3 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-sm font-medium text-gray-800 dark:text-gray-200">Rellenar desde MusicBrainz</p>
+                <div className="flex text-xs rounded-lg overflow-hidden border border-gray-300 dark:border-gray-600">
+                  {(['album', 'song'] as SearchMode[]).map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => setSearchMode(m)}
+                      className={`px-2.5 py-1 ${searchMode === m ? 'bg-indigo-600 text-white' : 'bg-white dark:bg-gray-700 text-gray-600 dark:text-gray-300'}`}
+                    >
+                      {m === 'album' ? 'Álbum' : 'Canción'}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-2">
+                <input
+                  type="text"
+                  value={searchText}
+                  onChange={(e) => setSearchText(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); runSearch(); } }}
+                  placeholder={searchMode === 'album' ? 'Álbum' : 'Canción'}
+                  className="px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+                <input
+                  type="text"
+                  value={searchArtist}
+                  onChange={(e) => setSearchArtist(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); runSearch(); } }}
+                  placeholder="Intérprete (opcional)"
+                  className="px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+                <button
+                  type="button"
+                  onClick={runSearch}
+                  disabled={searching}
+                  className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-sm font-medium"
+                >
+                  {searching ? <Loader2 size={16} className="animate-spin" /> : <Search size={16} />}
+                  Buscar
+                </button>
+              </div>
+              {searchError && <p className="text-xs text-red-600 dark:text-red-400">{searchError}</p>}
+              {results && (
+                results.length === 0 ? (
+                  <p className="text-xs text-gray-500 dark:text-gray-400">Sin resultados. Prueba con otras palabras o añade el intérprete.</p>
+                ) : (
+                  <ul className="max-h-60 overflow-y-auto divide-y divide-gray-200 dark:divide-gray-700 rounded-lg bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700">
+                    {results.map((r) => (
+                      <li key={r.key}>
+                        <button
+                          type="button"
+                          onClick={() => applyResult(r)}
+                          className="w-full flex items-center gap-3 p-2 text-left hover:bg-indigo-50 dark:hover:bg-gray-700"
+                        >
+                          <div className="relative w-10 h-10 rounded bg-gray-200 dark:bg-gray-700 overflow-hidden flex-shrink-0">
+                            <img
+                              src={r.coverUrl}
+                              alt=""
+                              loading="lazy"
+                              onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                              className="w-full h-full object-cover"
+                            />
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-sm font-medium text-gray-900 dark:text-white truncate">
+                              {r.song ? `${r.song} · ` : ''}{r.title}
+                            </p>
+                            <p className="text-xs text-gray-500 dark:text-gray-400 truncate">
+                              {[r.artist, r.year || '', r.type, r.genre].filter(Boolean).join(' · ')}
+                            </p>
+                          </div>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )
+              )}
+              <p className="text-[11px] text-gray-400">Datos de MusicBrainz y portadas de Cover Art Archive.</p>
+            </div>
+
             <div>
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                 Título *
@@ -467,6 +621,19 @@ function AlbumFormModal({
                 placeholder="Nombre del artista o banda"
                 className="w-full px-4 py-2.5 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none transition-all"
                 required
+              />
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                Canción destacada
+              </label>
+              <input
+                type="text"
+                value={song}
+                onChange={(e) => setSong(e.target.value)}
+                placeholder="Opcional"
+                className="w-full px-4 py-2.5 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none transition-all"
               />
             </div>
 
@@ -600,7 +767,45 @@ function AlbumFormModal({
 
             <div>
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                Color de portada
+                Portada
+              </label>
+              <div className="flex items-center gap-3">
+                <div
+                  className="relative w-20 h-20 rounded-lg overflow-hidden flex items-center justify-center flex-shrink-0"
+                  style={{ backgroundColor: coverColor }}
+                >
+                  {coverUrl ? (
+                    <img src={coverUrl} alt="Portada" className="absolute inset-0 w-full h-full object-cover" />
+                  ) : (
+                    <span className="text-3xl">{formatIcons[format]}</span>
+                  )}
+                </div>
+                <div className="flex flex-col gap-2">
+                  <button
+                    type="button"
+                    onClick={() => coverInputRef.current?.click()}
+                    className="flex items-center gap-2 px-3 py-1.5 rounded-lg border border-gray-300 dark:border-gray-600 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700"
+                  >
+                    <ImagePlus size={16} />
+                    Subir mi portada
+                  </button>
+                  {coverUrl && (
+                    <button
+                      type="button"
+                      onClick={() => setCoverUrl('')}
+                      className="text-xs text-red-500 hover:underline text-left"
+                    >
+                      Quitar portada
+                    </button>
+                  )}
+                </div>
+                <input ref={coverInputRef} type="file" accept="image/*" onChange={handleCoverFile} className="hidden" />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                Color de fondo (si no hay portada)
               </label>
               <div className="flex flex-wrap gap-2">
                 {coverColors.map((color) => (
@@ -716,7 +921,7 @@ export default function App() {
       const q = searchQuery.trim().toLowerCase();
       const matchesSearch =
         !q ||
-        [album.title, album.artist, album.genre, album.edition, album.notes]
+        [album.title, album.artist, album.genre, album.edition, album.notes, album.song]
           .some((field) => field.toLowerCase().includes(q));
       const matchesFormat = formatFilter === 'all' || album.format === formatFilter;
       const matchesStatus = statusFilter === 'all' || album.status === statusFilter;
@@ -803,6 +1008,7 @@ export default function App() {
                     setShowForm(true);
                   }}
                   className="flex items-center gap-2 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-medium rounded-xl transition-all shadow-lg shadow-indigo-500/25 hover:shadow-indigo-500/40"
+                  aria-label="Añadir álbum"
                 >
                   <Plus size={18} />
                   <span className="hidden sm:inline">Añadir</span>

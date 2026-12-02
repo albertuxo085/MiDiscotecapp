@@ -13,6 +13,8 @@ export interface Album {
   rating: number; // 0-5
   notes: string;
   coverColor: string;
+  coverUrl: string; // portada: URL de Cover Art Archive o imagen subida (data URL)
+  song: string; // canción destacada
   condition: string; // estado físico (vinilo, CD, cassette)
   quality: string; // calidad del archivo (MP3)
   edition: string; // edición especial
