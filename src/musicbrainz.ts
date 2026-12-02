@@ -51,14 +51,64 @@ function esc(text: string): string {
   return text.trim().replace(/([+\-&|!(){}[\]^"~*?:\\/])/g, '\\$1');
 }
 
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+// MusicBrainz limita a ~1 petición/segundo por IP y responde 503 si se supera:
+// se reintenta automáticamente antes de rendirse.
 async function get(path: string): Promise<any> {
-  const res = await fetch(`${API}/${path}`, { headers: { Accept: 'application/json' } });
-  if (res.status === 503) throw new Error('MusicBrainz está ocupado. Espera unos segundos y vuelve a intentarlo.');
-  if (!res.ok) throw new Error(`MusicBrainz respondió con un error (${res.status}).`);
-  return res.json();
+  for (const delay of [0, 1200, 2500]) {
+    if (delay) await wait(delay);
+    const res = await fetch(`${API}/${path}`);
+    if (res.ok) return res.json();
+    if (res.status !== 503 && res.status !== 429) throw new Error(`MusicBrainz respondió con un error (${res.status}).`);
+  }
+  throw new Error('MusicBrainz está ocupado.');
+}
+
+// Búsqueda de reserva en el catálogo de iTunes (Apple) si MusicBrainz falla.
+async function searchItunes(text: string, artist: string, mode: SearchMode): Promise<MusicResult[]> {
+  const term = encodeURIComponent(`${artist} ${text}`.trim());
+  const entity = mode === 'album' ? 'album' : 'song';
+  const res = await fetch(`https://itunes.apple.com/search?term=${term}&entity=${entity}&country=ES&limit=15`);
+  if (!res.ok) throw new Error();
+  const data = await res.json();
+  const seen = new Set<string>();
+  const results: MusicResult[] = [];
+  for (const it of data.results ?? []) {
+    const key = String(mode === 'album' ? it.collectionId : it.trackId);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    results.push({
+      key: `it-${key}`,
+      title: it.collectionName ?? '',
+      artist: it.artistName ?? '',
+      year: yearOf(it.releaseDate),
+      genre: it.primaryGenreName ?? '',
+      type: mode === 'album' ? 'Álbum' : 'Canción',
+      song: mode === 'song' ? it.trackName ?? '' : undefined,
+      coverUrl: String(it.artworkUrl100 ?? '').replace('100x100bb', '300x300bb'),
+    });
+    if (results.length >= 12) break;
+  }
+  return results;
 }
 
 export async function searchMusic(text: string, artist: string, mode: SearchMode): Promise<MusicResult[]> {
+  if (!text.trim() && !artist.trim()) return [];
+  try {
+    const found = await searchMusicBrainz(text, artist, mode);
+    if (found.length) return found;
+  } catch {
+    // se intenta con iTunes
+  }
+  try {
+    return await searchItunes(text, artist, mode);
+  } catch {
+    throw new Error('No se pudo buscar ahora mismo (MusicBrainz e iTunes no responden). Inténtalo en un momento.');
+  }
+}
+
+async function searchMusicBrainz(text: string, artist: string, mode: SearchMode): Promise<MusicResult[]> {
   const parts: string[] = [];
   if (text.trim()) parts.push(`${mode === 'album' ? 'releasegroup' : 'recording'}:(${esc(text)})`);
   if (artist.trim()) parts.push(`artist:(${esc(artist)})`);

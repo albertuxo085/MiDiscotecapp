@@ -436,7 +436,7 @@ function AlbumFormModal({
       setResults(await searchMusic(searchText, searchArtist, searchMode));
     } catch (err) {
       setResults(null);
-      setSearchError(err instanceof Error ? err.message : 'No se pudo conectar con MusicBrainz.');
+      setSearchError(err instanceof Error ? err.message : 'No se pudo buscar ahora mismo.');
     } finally {
       setSearching(false);
     }
@@ -516,7 +516,7 @@ function AlbumFormModal({
             {/* Búsqueda de metadatos */}
             <div className="rounded-xl border border-indigo-200 dark:border-indigo-900/60 bg-indigo-50/60 dark:bg-indigo-900/10 p-3 space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <p className="text-sm font-medium text-gray-800 dark:text-gray-200">Rellenar desde MusicBrainz</p>
+                <p className="text-sm font-medium text-gray-800 dark:text-gray-200">Buscar datos del disco</p>
                 <div className="flex text-xs rounded-lg overflow-hidden border border-gray-300 dark:border-gray-600">
                   {(['album', 'song'] as SearchMode[]).map((m) => (
                     <button
@@ -593,7 +593,7 @@ function AlbumFormModal({
                   </ul>
                 )
               )}
-              <p className="text-[11px] text-gray-400">Datos de MusicBrainz y portadas de Cover Art Archive.</p>
+              <p className="text-[11px] text-gray-400">Datos de MusicBrainz (portadas de Cover Art Archive) o, si no responde, de iTunes.</p>
             </div>
 
             <div>
