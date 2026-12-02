@@ -1,7 +1,20 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
+import { findCover } from './musicbrainz';
 import { Album, FORMATS, STATUSES } from './types';
 
 const STORAGE_KEY = 'midiscotecapp_albums';
+// Álbumes cuya portada ya se buscó sin éxito (para no repetir la búsqueda en cada visita)
+const NO_COVER_KEY = 'midiscotecapp_sin_portada';
+
+function readNoCover(): Record<string, string> {
+  try {
+    return JSON.parse(localStorage.getItem(NO_COVER_KEY) ?? '{}') ?? {};
+  } catch {
+    return {};
+  }
+}
+
+const coverKey = (a: Album) => `${a.title}|${a.artist}`.toLowerCase();
 
 const defaultAlbums: Album[] = [
   {
@@ -192,6 +205,41 @@ export function useAlbums() {
       alert('No queda espacio en el navegador para guardar la colección. Exporta una copia de seguridad y usa portadas de MusicBrainz en lugar de subidas.');
     }
   }, [albums]);
+
+  // Busca automáticamente, de uno en uno, las portadas de los álbumes que no tienen
+  const searchingCovers = useRef(false);
+  const [coverPass, setCoverPass] = useState(0);
+  useEffect(() => {
+    if (searchingCovers.current) return;
+    const noCover = readNoCover();
+    const pending = albums.filter((a) => !a.coverUrl && noCover[a.id] !== coverKey(a));
+    if (!pending.length) return;
+    searchingCovers.current = true;
+    (async () => {
+      let failed = false;
+      for (const album of pending) {
+        try {
+          const url = await findCover(album.title, album.artist);
+          if (url) {
+            setAlbums((prev) => prev.map((a) => (a.id === album.id && !a.coverUrl ? { ...a, coverUrl: url } : a)));
+          } else {
+            noCover[album.id] = coverKey(album);
+            try {
+              localStorage.setItem(NO_COVER_KEY, JSON.stringify(noCover));
+            } catch {
+              /* sin espacio: se reintentará en la próxima visita */
+            }
+          }
+        } catch {
+          failed = true;
+          break; // sin conexión o servicio caído: se reintenta en la próxima visita
+        }
+        await new Promise((r) => setTimeout(r, 1100)); // límite de MusicBrainz: 1 petición/segundo
+      }
+      searchingCovers.current = false;
+      if (!failed) setCoverPass((n) => n + 1); // repasa los añadidos mientras tanto
+    })();
+  }, [albums, coverPass]);
 
   const addAlbum = (album: Omit<Album, 'id' | 'createdAt'>) => {
     const newAlbum: Album = {
