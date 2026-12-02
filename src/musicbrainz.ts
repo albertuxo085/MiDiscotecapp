@@ -1,0 +1,129 @@
+// Búsqueda de metadatos en MusicBrainz (https://musicbrainz.org) y portadas
+// en Cover Art Archive (https://coverartarchive.org). Ambos son gratuitos,
+// no necesitan clave y permiten llamadas desde el navegador.
+
+export type SearchMode = 'album' | 'song';
+
+export interface MusicResult {
+  key: string;
+  title: string; // título del álbum
+  artist: string;
+  year: number;
+  genre: string;
+  type: string; // Album, Single, EP...
+  song?: string; // canción encontrada (búsqueda por canción)
+  coverUrl: string;
+}
+
+const API = 'https://musicbrainz.org/ws/2';
+
+const coverFor = (releaseGroupId: string) =>
+  `https://coverartarchive.org/release-group/${releaseGroupId}/front-250`;
+
+const typeLabels: Record<string, string> = {
+  Album: 'Álbum',
+  Single: 'Single',
+  EP: 'EP',
+  Compilation: 'Recopilatorio',
+  Live: 'Directo',
+  Soundtrack: 'Banda sonora',
+};
+
+function artistName(credit: any[] | undefined): string {
+  if (!Array.isArray(credit)) return '';
+  return credit.map((c) => `${c.name ?? c.artist?.name ?? ''}${c.joinphrase ?? ''}`).join('').trim();
+}
+
+function yearOf(date: string | undefined): number {
+  const y = parseInt((date ?? '').slice(0, 4), 10);
+  return Number.isFinite(y) ? y : 0;
+}
+
+function topGenre(item: any): string {
+  const list: any[] = item?.genres?.length ? item.genres : item?.tags ?? [];
+  const best = [...list].sort((a, b) => (b.count ?? 0) - (a.count ?? 0))[0];
+  if (!best?.name) return '';
+  return best.name.replace(/\b\w/g, (c: string) => c.toUpperCase());
+}
+
+// Escapa los caracteres especiales de la sintaxis de búsqueda de MusicBrainz
+function esc(text: string): string {
+  return text.trim().replace(/([+\-&|!(){}[\]^"~*?:\\/])/g, '\\$1');
+}
+
+async function get(path: string): Promise<any> {
+  const res = await fetch(`${API}/${path}`, { headers: { Accept: 'application/json' } });
+  if (res.status === 503) throw new Error('MusicBrainz está ocupado. Espera unos segundos y vuelve a intentarlo.');
+  if (!res.ok) throw new Error(`MusicBrainz respondió con un error (${res.status}).`);
+  return res.json();
+}
+
+export async function searchMusic(text: string, artist: string, mode: SearchMode): Promise<MusicResult[]> {
+  const parts: string[] = [];
+  if (text.trim()) parts.push(`${mode === 'album' ? 'releasegroup' : 'recording'}:(${esc(text)})`);
+  if (artist.trim()) parts.push(`artist:(${esc(artist)})`);
+  if (!parts.length) return [];
+  const query = encodeURIComponent(parts.join(' AND '));
+
+  if (mode === 'album') {
+    const data = await get(`release-group/?query=${query}&fmt=json&limit=12`);
+    return (data['release-groups'] ?? []).map((rg: any) => ({
+      key: rg.id,
+      title: rg.title ?? '',
+      artist: artistName(rg['artist-credit']),
+      year: yearOf(rg['first-release-date']),
+      genre: topGenre(rg),
+      type: typeLabels[rg['primary-type']] ?? rg['primary-type'] ?? '',
+      coverUrl: coverFor(rg.id),
+    }));
+  }
+
+  const data = await get(`recording/?query=${query}&fmt=json&limit=15`);
+  const results: MusicResult[] = [];
+  const seen = new Set<string>();
+  for (const rec of data.recordings ?? []) {
+    for (const rel of rec.releases ?? []) {
+      const rg = rel['release-group'];
+      if (!rg?.id || seen.has(rg.id)) continue;
+      seen.add(rg.id);
+      results.push({
+        key: `${rec.id}-${rg.id}`,
+        title: rel.title ?? rg.title ?? '',
+        artist: artistName(rec['artist-credit']),
+        year: yearOf(rel.date ?? rec['first-release-date']),
+        genre: topGenre(rec),
+        type: typeLabels[rg['primary-type']] ?? rg['primary-type'] ?? '',
+        song: rec.title ?? '',
+        coverUrl: coverFor(rg.id),
+      });
+      if (results.length >= 12) return results;
+    }
+  }
+  return results;
+}
+
+// Reduce una imagen subida por el usuario a un cuadrado JPEG pequeño
+// (para que quepa en el almacenamiento del navegador).
+export function imageFileToDataUrl(file: File, size = 300): Promise<string> {
+  return new Promise((resolve, reject) => {
+    if (!file.type.startsWith('image/')) return reject(new Error('El archivo no es una imagen.'));
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const side = Math.min(img.width, img.height);
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return reject(new Error('No se pudo procesar la imagen.'));
+      ctx.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, size, size);
+      URL.revokeObjectURL(url);
+      resolve(canvas.toDataURL('image/jpeg', 0.85));
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error('No se pudo leer la imagen.'));
+    };
+    img.src = url;
+  });
+}

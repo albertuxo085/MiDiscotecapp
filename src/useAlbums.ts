@@ -17,6 +17,8 @@ const defaultAlbums: Album[] = [
     coverColor: '#4A90D9',
     condition: 'Excelente',
     quality: '',
+    coverUrl: '',
+    song: '',
     edition: 'Original UK pressing',
     createdAt: '2024-01-15T10:00:00Z',
   },
@@ -33,6 +35,8 @@ const defaultAlbums: Album[] = [
     coverColor: '#2C3E50',
     condition: 'Como nuevo',
     quality: '',
+    coverUrl: '',
+    song: '',
     edition: 'Primera edición',
     createdAt: '2024-02-20T10:00:00Z',
   },
@@ -49,6 +53,8 @@ const defaultAlbums: Album[] = [
     coverColor: '#1A1A1A',
     condition: 'Muy bueno',
     quality: '',
+    coverUrl: '',
+    song: '',
     edition: 'Remasterizado 180g',
     createdAt: '2024-03-01T10:00:00Z',
   },
@@ -65,6 +71,8 @@ const defaultAlbums: Album[] = [
     coverColor: '#0D0D0D',
     condition: 'Bueno',
     quality: '',
+    coverUrl: '',
+    song: '',
     edition: 'Primera edición UK',
     createdAt: '2024-03-10T10:00:00Z',
   },
@@ -81,6 +89,8 @@ const defaultAlbums: Album[] = [
     coverColor: '#3498DB',
     condition: 'Muy bueno',
     quality: '',
+    coverUrl: '',
+    song: '',
     edition: 'Original DGC Records',
     createdAt: '2024-04-05T10:00:00Z',
   },
@@ -97,6 +107,8 @@ const defaultAlbums: Album[] = [
     coverColor: '#1E3A5F',
     condition: 'Como nuevo',
     quality: '',
+    coverUrl: '',
+    song: '',
     edition: 'Reedición 2020 Mobile Fidelity',
     createdAt: '2024-05-01T10:00:00Z',
   },
@@ -113,6 +125,8 @@ const defaultAlbums: Album[] = [
     coverColor: '#C9A227',
     condition: '',
     quality: '320 kbps',
+    coverUrl: '',
+    song: '',
     edition: '',
     createdAt: '2024-06-01T10:00:00Z',
   },
@@ -140,6 +154,8 @@ function normalizeAlbum(raw: any): Album | null {
     rating: Math.min(5, Math.max(0, Number(raw.rating) || 0)),
     notes: String(raw.notes ?? ''),
     coverColor: String(raw.coverColor ?? '#607D8B'),
+    coverUrl: String(raw.coverUrl ?? ''),
+    song: String(raw.song ?? ''),
     condition: format === 'mp3' ? '' : String(raw.condition ?? ''),
     quality: format === 'mp3' ? String(raw.quality ?? '') : '',
     edition: String(raw.edition ?? ''),
@@ -170,7 +186,11 @@ export function useAlbums() {
   });
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(albums));
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(albums));
+    } catch {
+      alert('No queda espacio en el navegador para guardar la colección. Exporta una copia de seguridad y usa portadas de MusicBrainz en lugar de subidas.');
+    }
   }, [albums]);
 
   const addAlbum = (album: Omit<Album, 'id' | 'createdAt'>) => {
