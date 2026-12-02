@@ -177,3 +177,28 @@ export function imageFileToDataUrl(file: File, size = 300): Promise<string> {
     img.src = url;
   });
 }
+
+// Comprueba que una portada existe de verdad (Cover Art Archive no tiene todas).
+function imageExists(url: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => resolve(img.naturalWidth > 1);
+    img.onerror = () => resolve(false);
+    img.src = url;
+  });
+}
+
+const simplify = (s: string) =>
+  s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]/g, '');
+
+// Busca la portada de un álbum ya guardado. Devuelve '' si no la encuentra.
+export async function findCover(title: string, artist: string): Promise<string> {
+  const results = await searchMusic(title, artist, 'album');
+  const t = simplify(title);
+  // Primero los resultados cuyo título coincide, luego el resto
+  const sorted = [...results.filter((r) => simplify(r.title) === t), ...results.filter((r) => simplify(r.title) !== t)];
+  for (const r of sorted.slice(0, 3)) {
+    if (r.coverUrl && (await imageExists(r.coverUrl))) return r.coverUrl;
+  }
+  return '';
+}
