@@ -13,7 +13,26 @@ export interface MusicResult {
   type: string; // Album, Single, EP...
   song?: string; // canción encontrada (búsqueda por canción)
   coverUrl: string;
+  rank: number; // 0 álbum de estudio, 1 recopilatorio/directo, 2 EP, 3 single u otro
 }
+
+// Prioridad para que salgan antes los álbumes que los singles
+function mbRank(rg: any): number {
+  const primary = rg?.['primary-type'];
+  if (primary === 'Album') return rg['secondary-types']?.length ? 1 : 0;
+  if (primary === 'EP') return 2;
+  return 3;
+}
+
+function itunesRank(collectionName: string): number {
+  if (/ - Single$/i.test(collectionName)) return 3;
+  if (/ - EP$/i.test(collectionName)) return 2;
+  return 0;
+}
+
+const cleanItunesTitle = (name: string) => name.replace(/ - (Single|EP)$/i, '');
+
+const byRank = (list: MusicResult[]) => list.map((r, i) => ({ r, i })).sort((a, b) => a.r.rank - b.r.rank || a.i - b.i).map((x) => x.r);
 
 const API = 'https://musicbrainz.org/ws/2';
 
@@ -80,17 +99,17 @@ async function searchItunes(text: string, artist: string, mode: SearchMode): Pro
     seen.add(key);
     results.push({
       key: `it-${key}`,
-      title: it.collectionName ?? '',
+      title: cleanItunesTitle(it.collectionName ?? ''),
       artist: it.artistName ?? '',
       year: yearOf(it.releaseDate),
       genre: it.primaryGenreName ?? '',
-      type: mode === 'album' ? 'Álbum' : 'Canción',
+      type: ['Álbum', 'Álbum', 'EP', 'Single'][itunesRank(it.collectionName ?? '')],
+      rank: itunesRank(it.collectionName ?? ''),
       song: mode === 'song' ? it.trackName ?? '' : undefined,
       coverUrl: String(it.artworkUrl100 ?? '').replace('100x100bb', '300x300bb'),
     });
-    if (results.length >= 12) break;
   }
-  return results;
+  return byRank(results).slice(0, 12);
 }
 
 export async function searchMusic(text: string, artist: string, mode: SearchMode): Promise<MusicResult[]> {
@@ -116,8 +135,8 @@ async function searchMusicBrainz(text: string, artist: string, mode: SearchMode)
   const query = encodeURIComponent(parts.join(' AND '));
 
   if (mode === 'album') {
-    const data = await get(`release-group/?query=${query}&fmt=json&limit=12`);
-    return (data['release-groups'] ?? []).map((rg: any) => ({
+    const data = await get(`release-group/?query=${query}&fmt=json&limit=25`);
+    const list: MusicResult[] = (data['release-groups'] ?? []).map((rg: any) => ({
       key: rg.id,
       title: rg.title ?? '',
       artist: artistName(rg['artist-credit']),
@@ -125,10 +144,12 @@ async function searchMusicBrainz(text: string, artist: string, mode: SearchMode)
       genre: topGenre(rg),
       type: typeLabels[rg['primary-type']] ?? rg['primary-type'] ?? '',
       coverUrl: coverFor(rg.id),
+      rank: mbRank(rg),
     }));
+    return byRank(list).slice(0, 12);
   }
 
-  const data = await get(`recording/?query=${query}&fmt=json&limit=15`);
+  const data = await get(`recording/?query=${query}&fmt=json&limit=25`);
   const results: MusicResult[] = [];
   const seen = new Set<string>();
   for (const rec of data.recordings ?? []) {
@@ -145,11 +166,11 @@ async function searchMusicBrainz(text: string, artist: string, mode: SearchMode)
         type: typeLabels[rg['primary-type']] ?? rg['primary-type'] ?? '',
         song: rec.title ?? '',
         coverUrl: coverFor(rg.id),
+        rank: mbRank(rg),
       });
-      if (results.length >= 12) return results;
     }
   }
-  return results;
+  return byRank(results).slice(0, 12);
 }
 
 // Reduce una imagen subida por el usuario a un cuadrado JPEG pequeño
@@ -193,7 +214,8 @@ const simplify = (s: string) =>
 
 // Busca la portada de un álbum ya guardado. Devuelve '' si no la encuentra.
 export async function findCover(title: string, artist: string): Promise<string> {
-  const results = await searchMusic(title, artist, 'album');
+  // Solo portadas de álbum (nunca de singles ni EP)
+  const results = (await searchMusic(title, artist, 'album')).filter((r) => r.rank <= 1);
   const t = simplify(title);
   // Primero los resultados cuyo título coincide, luego el resto
   const sorted = [...results.filter((r) => simplify(r.title) === t), ...results.filter((r) => simplify(r.title) !== t)];
