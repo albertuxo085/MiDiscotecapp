@@ -5,6 +5,7 @@ import { Album, FORMATS, STATUSES } from './types';
 const STORAGE_KEY = 'midiscotecapp_albums';
 // Álbumes cuya portada ya se buscó sin éxito (para no repetir la búsqueda en cada visita)
 const NO_COVER_KEY = 'midiscotecapp_sin_portada';
+const COVERS_V2_KEY = 'midiscotecapp_portadas_album';
 
 function readNoCover(): Record<string, string> {
   try {
@@ -190,7 +191,15 @@ export function useAlbums() {
     const stored = localStorage.getItem(STORAGE_KEY);
     if (stored) {
       try {
-        return normalizeList(JSON.parse(stored)) ?? defaultAlbums;
+        const list = normalizeList(JSON.parse(stored)) ?? defaultAlbums;
+        // Una sola vez: las portadas buscadas antes podían ser de singles; se vuelven
+        // a buscar para que sean las del álbum. Las subidas por el usuario se conservan.
+        if (!localStorage.getItem(COVERS_V2_KEY)) {
+          localStorage.setItem(COVERS_V2_KEY, '1');
+          localStorage.removeItem(NO_COVER_KEY);
+          return list.map((a) => (a.coverUrl.startsWith('data:') ? a : { ...a, coverUrl: '' }));
+        }
+        return list;
       } catch {
         return defaultAlbums;
       }
